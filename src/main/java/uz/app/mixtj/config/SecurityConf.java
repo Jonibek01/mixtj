@@ -1,0 +1,76 @@
+package uz.app.mixtj.config;
+
+import lombok.AllArgsConstructor;
+import org.springframework.boot.web.servlet.filter.OrderedFormContentFilter;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.data.domain.AuditorAware;
+import org.springframework.data.jpa.repository.config.EnableJpaAuditing;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.core.userdetails.UserDetailsService;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import uz.app.mixtj.entities.User;
+import uz.app.mixtj.repository.UserRepository;
+
+import java.util.Optional;
+
+@Configuration
+@EnableWebSecurity
+@AllArgsConstructor
+@EnableJpaAuditing
+public class SecurityConf {
+
+   final UserRepository userRepository;
+    final MyFilter myFilter;
+
+    @Bean
+    public AuditorAware<Long> auditorAware() {
+        return () -> {
+            User user = (User) SecurityContextHolder.getContext().getAuthentication().getPrincipal();
+            return Optional.ofNullable(user.getId());
+        };
+    }
+
+    @Bean
+    public SecurityFilterChain securityFilterChain(HttpSecurity http, OrderedFormContentFilter formContentFilter) throws Exception {
+        return http
+                .csrf(c -> c.disable())
+                .cors(c -> c.disable())
+                .authorizeHttpRequests(auth ->
+                        auth
+                                .requestMatchers("/api/register",
+                                        "/api/login",
+                                        "/swagger-ui/**",
+                                        "/v3/**",
+                                        "/webjars/**",
+                                        "/swagger-ui.html"
+                                ).permitAll()
+                                .requestMatchers("user/put")
+                                .hasRole("USER")
+                                .requestMatchers("user/delete")
+                                .hasRole("ADMIN")
+                                .anyRequest()
+                                .authenticated()
+                )
+                .addFilterBefore(myFilter, UsernamePasswordAuthenticationFilter.class)
+                .userDetailsService(userDetailsService())
+                .build();
+
+
+    }
+    @Bean
+    public UserDetailsService userDetailsService(){
+        return (username)-> userRepository.findByEmail(username).orElseThrow();
+    }
+
+    @Bean
+    public PasswordEncoder passwordEncoder(){
+        return new BCryptPasswordEncoder();
+    }
+
+}
